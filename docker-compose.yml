@@ -1,0 +1,331 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: m.daocloud.io/docker.io/library/postgres:16-alpine
+    container_name: bd-postgres
+    hostname: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bigdata
+      POSTGRES_PASSWORD: bigdata123
+      POSTGRES_DB: bigdata_platform
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    ports:
+      - "5432:5432"
+    networks:
+      - bigdata-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  zookeeper:
+    image: m.daocloud.io/docker.io/library/zookeeper:3.8
+    container_name: bd-zookeeper
+    hostname: zookeeper
+    restart: unless-stopped
+    environment:
+      ZOO_MY_ID: 1
+      ZOO_SERVERS: server.1=zookeeper:2888:3888;2181
+      ZOO_STANDALONE_ENABLED: "true"
+    ports:
+      - "2181:2181"
+    networks:
+      - bigdata-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  hdfs-namenode:
+    build: ./docker/hadoop
+    container_name: bd-namenode
+    hostname: namenode
+    restart: unless-stopped
+    command: >
+      bash -c "(test -d /hadoop/dfs/name/current || yes Y | hdfs namenode -format) && hdfs namenode"
+    environment:
+      CLUSTER_NAME: bigdata-local
+      CORE_CONF_fs_defaultFS: hdfs://namenode:8020
+      CORE_CONF_hadoop_http_staticuser_user: root
+      HDFS_CONF_dfs_replication: 1
+      HDFS_CONF_dfs_namenode_http_address: 0.0.0.0:9870
+      HDFS_CONF_dfs_permissions_enabled: "false"
+      HDFS_CONF_dfs_webhdfs_enabled: "true"
+      HADOOP_HEAPSIZE: 256
+    volumes:
+      - namenode_data:/hadoop/dfs/name
+    ports:
+      - "9870:9870"
+      - "8020:8020"
+    networks:
+      - bigdata-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  hdfs-datanode:
+    build: ./docker/hadoop
+    container_name: bd-datanode
+    hostname: datanode
+    restart: unless-stopped
+    command: hdfs datanode
+    environment:
+      CORE_CONF_fs_defaultFS: hdfs://namenode:8020
+      HADOOP_HEAPSIZE: 256
+    volumes:
+      - datanode_data:/hadoop/dfs/data
+    ports:
+      - "9864:9864"
+    networks:
+      - bigdata-net
+    depends_on:
+      - hdfs-namenode
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  hive-metastore:
+    build: ./docker/hive
+    container_name: bd-hive-metastore
+    hostname: hive-metastore
+    restart: unless-stopped
+    command: >
+      bash -c "/opt/hive/bin/schematool -dbType postgres -initSchema || true && /opt/hive/bin/hive --service metastore"
+    environment:
+      SERVICE_NAME: metastore
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionURL: jdbc:postgresql://postgres:5432/hive_metastore
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionDriverName: org.postgresql.Driver
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionUserName: bigdata
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionPassword: bigdata123
+      HIVE_SITE_CONF_hive_metastore_warehouse_dir: /user/hive/warehouse
+      HIVE_SITE_CONF_hive_metastore_uris: thrift://hive-metastore:9083
+      HIVE_SITE_CONF_hive_exec_scratchdir: /tmp/hive
+      HIVE_SITE_CONF_datanucleus_autoCreateSchema: "true"
+      HIVE_SITE_CONF_hive_metastore_event_db_notification_api_auth: "false"
+      HADOOP_HEAPSIZE: 256
+    ports:
+      - "9083:9083"
+    networks:
+      - bigdata-net
+    depends_on:
+      - postgres
+      - hdfs-namenode
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  spark-master:
+    build: ./docker/spark
+    container_name: bd-spark-master
+    hostname: spark-master
+    restart: unless-stopped
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    environment:
+      - SPARK_MODE=master
+      - SPARK_MASTER_PORT=7077
+      - SPARK_MASTER_WEBUI_PORT=8080
+      - SPARK_MASTER_LOG=/var/log/spark
+      - SPARK_DEFAULT_CONF_spark_hadoop_fs_defaultFS=hdfs://namenode:8020
+      - SPARK_DEFAULT_CONF_spark_sql_warehouse_dir=/user/hive/warehouse
+      - SPARK_DEFAULT_CONF_spark_hadoop_hive_metastore_uris=thrift://hive-metastore:9083
+    volumes:
+      - spark_data:/opt/spark/work
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+      - "8888:8888"
+    networks:
+      - bigdata-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  spark-worker-1:
+    build: ./docker/spark
+    container_name: bd-spark-worker-1
+    hostname: spark-worker-1
+    restart: unless-stopped
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=512m
+      - SPARK_WORKER_CORES=1
+      - SPARK_WORKER_PORT=8881
+      - SPARK_WORKER_WEBUI_PORT=8081
+      - SPARK_DEFAULT_CONF_spark_hadoop_fs_defaultFS=hdfs://namenode:8020
+    ports:
+      - "8081:8081"
+    networks:
+      - bigdata-net
+    depends_on:
+      - spark-master
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  spark-worker-2:
+    build: ./docker/spark
+    container_name: bd-spark-worker-2
+    hostname: spark-worker-2
+    restart: unless-stopped
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=512m
+      - SPARK_WORKER_CORES=1
+      - SPARK_WORKER_PORT=8882
+      - SPARK_WORKER_WEBUI_PORT=8082
+      - SPARK_DEFAULT_CONF_spark_hadoop_fs_defaultFS=hdfs://namenode:8020
+    ports:
+      - "8082:8082"
+    networks:
+      - bigdata-net
+    depends_on:
+      - spark-master
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  spark-thriftserver:
+    build: ./docker/spark
+    container_name: bd-spark-thriftserver
+    hostname: spark-thriftserver
+    restart: unless-stopped
+    command: >
+      bash -c "/opt/spark/sbin/start-thriftserver.sh
+      --hiveconf hive.server2.thrift.bind.host=0.0.0.0
+      --hiveconf hive.server2.thrift.port=10000
+      --master spark://spark-master:7077
+      --driver-memory 512m
+      && tail -f /opt/spark/logs/*.out"
+    environment:
+      - SPARK_DEFAULT_CONF_spark_hadoop_fs_defaultFS=hdfs://namenode:8020
+    ports:
+      - "10000:10000"
+    networks:
+      - bigdata-net
+    depends_on:
+      - spark-master
+      - hive-metastore
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  presto:
+    build: ./docker/presto
+    container_name: bd-presto
+    hostname: presto
+    restart: unless-stopped
+    environment:
+      - PRESTO_HOME=/opt/presto
+      - JAVA_HOME=/usr/local/openjdk-11
+    volumes:
+      - ./docker/hadoop/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./docker/hadoop/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+    ports:
+      - "8083:8080"
+    networks:
+      - bigdata-net
+    depends_on:
+      - hive-metastore
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  dolphinscheduler:
+    image: m.daocloud.io/docker.io/apache/dolphinscheduler-standalone-server:3.2.1
+    container_name: bd-dolphin
+    hostname: dolphinscheduler
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - JAVA_OPTS=-Xms512m -Xmx1024m
+    ports:
+      - "12345:12345"
+      - "25333:25333"
+    networks:
+      - bigdata-net
+    depends_on:
+      - postgres
+      - zookeeper
+    deploy:
+      resources:
+        limits:
+          memory: 1280M
+
+  backend:
+    build: ./backend
+    container_name: bd-backend
+    hostname: backend
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - PG_HOST=postgres
+      - PG_PORT=5432
+      - PG_USER=bigdata
+      - PG_PASSWORD=bigdata123
+      - PG_DB=bigdata_platform
+      - PRESTO_HOST=presto
+      - PRESTO_PORT=8080
+      - HIVE_METASTORE_HOST=hive-metastore
+      - HIVE_METASTORE_PORT=9083
+      - DOLPHIN_HOST=dolphinscheduler
+      - DOLPHIN_PORT=12345
+      - HDFS_NAMENODE_HOST=namenode
+      - HDFS_NAMENODE_PORT=9870
+      - HDFS_WEBHDFS_PORT=9870
+    ports:
+      - "3001:3001"
+    networks:
+      - bigdata-net
+    depends_on:
+      - postgres
+      - presto
+      - dolphinscheduler
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  frontend:
+    build: ./frontend
+    container_name: bd-frontend
+    hostname: frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    networks:
+      - bigdata-net
+    depends_on:
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+volumes:
+  pg_data:
+  namenode_data:
+  datanode_data:
+  spark_data:
+
+networks:
+  bigdata-net:
+    driver: bridge
+    name: bigdata-net

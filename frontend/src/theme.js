@@ -1,0 +1,42 @@
+export const lightTheme = {
+  token: {
+    colorPrimary: '#4f46e5',
+    colorSuccess: '#10b981',
+    colorWarning: '#f59e0b',
+    colorError: '#ef4444',
+    colorInfo: '#3b82f6',
+    borderRadius: 8,
+    fontSize: 14,
+    colorBgBase: '#f8fafc',
+    colorBgContainer: '#ffffff',
+    colorBgElevated: '#ffffff',
+    colorTextBase: '#1e293b',
+    colorTextSecondary: '#64748b',
+    colorBorder: '#e2e8f0',
+    colorBorderSecondary: '#f1f5f9',
+    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)',
+    boxShadowSecondary: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)',
+  },
+}
+
+export const darkTheme = {
+  token: {
+    colorPrimary: '#818cf8',
+    colorSuccess: '#34d399',
+    colorWarning: '#fbbf24',
+    colorError: '#f87171',
+    colorInfo: '#60a5fa',
+    borderRadius: 8,
+    fontSize: 14,
+    colorBgBase: '#0f172a',
+    colorBgContainer: '#1e293b',
+    colorBgElevated: '#334155',
+    colorTextBase: '#f1f5f9',
+    colorTextSecondary: '#94a3b8',
+    colorBorder: '#334155',
+    colorBorderSecondary: '#1e293b',
+    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.3)',
+    boxShadowSecondary: '0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4)',
+  },
+  algorithm: 'dark',
+}
