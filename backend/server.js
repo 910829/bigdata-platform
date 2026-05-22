@@ -39,6 +39,7 @@ fastify.register(require('./routes/scripts'), { prefix: '/api/scripts' });
 fastify.register(require('./routes/settings'), { prefix: '/api/settings' });
 fastify.register(require('./routes/upload'), { prefix: '/api/upload' });
 fastify.register(require('./routes/datasource'), { prefix: '/api/datasources' });
+fastify.register(require('./routes/syncJob'), { prefix: '/api/sync-jobs' });
 
 // Start server
 const start = async () => {

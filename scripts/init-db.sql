@@ -53,6 +53,35 @@ CREATE TABLE IF NOT EXISTS data_sources (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS sync_jobs (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    data_source_id INTEGER REFERENCES data_sources(id),
+    source_object VARCHAR(200) NOT NULL,
+    target_catalog VARCHAR(100) DEFAULT 'hive',
+    target_schema VARCHAR(100) NOT NULL,
+    target_table VARCHAR(100) NOT NULL,
+    sync_mode VARCHAR(20) NOT NULL DEFAULT 'full',
+    incremental_column VARCHAR(100),
+    incremental_init_value VARCHAR(255),
+    cron_expression VARCHAR(100),
+    is_enabled BOOLEAN DEFAULT FALSE,
+    ds_process_code BIGINT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS sync_job_mappings (
+    id SERIAL PRIMARY KEY,
+    sync_job_id INTEGER REFERENCES sync_jobs(id) ON DELETE CASCADE,
+    source_column VARCHAR(100) NOT NULL,
+    target_column VARCHAR(100) NOT NULL,
+    target_type VARCHAR(50) NOT NULL,
+    is_key BOOLEAN DEFAULT FALSE,
+    transform_expr TEXT,
+    sort_order INTEGER DEFAULT 0
+);
+
 -- Insert default settings
 INSERT INTO user_settings (theme, default_database)
 VALUES ('light', 'default')

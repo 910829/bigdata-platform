@@ -10,6 +10,7 @@ import {
   FileTextOutlined,
   UploadOutlined,
   ApiOutlined,
+  SwapOutlined,
   MoonOutlined,
   SunOutlined,
 } from '@ant-design/icons'
@@ -22,6 +23,7 @@ const menuItems = [
   { key: '/tables', icon: <TableOutlined />, label: '表管理' },
   { key: '/import', icon: <UploadOutlined />, label: '数据导入' },
   { key: '/datasources', icon: <ApiOutlined />, label: '数据源' },
+  { key: '/sync-jobs', icon: <SwapOutlined />, label: '同步任务' },
   { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
   { key: '/hdfs', icon: <FolderOutlined />, label: 'HDFS 浏览' },
   { key: '/scripts', icon: <FileTextOutlined />, label: '脚本管理' },

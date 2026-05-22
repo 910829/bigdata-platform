@@ -11,6 +11,7 @@ import HDFSFile from './pages/HDFSFile'
 import ScriptManager from './pages/ScriptManager'
 import DataImport from './pages/DataImport'
 import DataSourceManager from './pages/DataSourceManager'
+import SyncJobManager from './pages/SyncJobManager'
 
 function App() {
   const [isDark, setIsDark] = useState(false)
@@ -46,6 +47,7 @@ function App() {
           <Route path="/scripts" element={<ScriptManager />} />
           <Route path="/import" element={<DataImport />} />
           <Route path="/datasources" element={<DataSourceManager />} />
+          <Route path="/sync-jobs" element={<SyncJobManager />} />
         </Routes>
       </Layout>
     </ConfigProvider>
