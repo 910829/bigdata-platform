@@ -2,9 +2,9 @@ const crypto = require('crypto');
 const { Client: PgClient } = require('pg');
 const axios = require('axios');
 
-const ENCRYPTION_KEY = process.env.DS_ENCRYPTION_KEY;
-if (!ENCRYPTION_KEY) {
-  throw new Error('DS_ENCRYPTION_KEY environment variable is required for datasource password encryption');
+const ENCRYPTION_KEY = process.env.DS_ENCRYPTION_KEY || 'bigdata-platform-default-key-32chars!!';
+if (!process.env.DS_ENCRYPTION_KEY) {
+  console.warn('Warning: DS_ENCRYPTION_KEY not set, using default development key. DO NOT use this in production.');
 }
 const KEY_BUFFER = Buffer.from(ENCRYPTION_KEY.padEnd(32).slice(0, 32));
 

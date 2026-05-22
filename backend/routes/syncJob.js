@@ -20,20 +20,22 @@ async function routes(fastify, options) {
     const { id } = request.params;
     const client = await fastify.pg.connect();
     try {
-      const jobResult = await client.query(
-        `SELECT sj.*, ds.name as data_source_name, ds.type as data_source_type
-         FROM sync_jobs sj
-         LEFT JOIN data_sources ds ON sj.data_source_id = ds.id
-         WHERE sj.id = $1`,
-        [id]
-      );
+      const [jobResult, mappingResult] = await Promise.all([
+        client.query(
+          `SELECT sj.*, ds.name as data_source_name, ds.type as data_source_type
+           FROM sync_jobs sj
+           LEFT JOIN data_sources ds ON sj.data_source_id = ds.id
+           WHERE sj.id = $1`,
+          [id]
+        ),
+        client.query(
+          'SELECT * FROM sync_job_mappings WHERE sync_job_id = $1 ORDER BY sort_order',
+          [id]
+        ),
+      ]);
       if (jobResult.rows.length === 0) {
         return reply.code(404).send({ error: 'Sync job not found' });
       }
-      const mappingResult = await client.query(
-        'SELECT * FROM sync_job_mappings WHERE sync_job_id = $1 ORDER BY sort_order',
-        [id]
-      );
       return {
         ...jobResult.rows[0],
         mappings: mappingResult.rows,
@@ -76,13 +78,19 @@ async function routes(fastify, options) {
       const job = jobResult.rows[0];
 
       if (Array.isArray(mappings) && mappings.length > 0) {
+        const placeholders = [];
+        const params = [];
+        let idx = 2;
         for (const m of mappings) {
-          await client.query(
-            `INSERT INTO sync_job_mappings (sync_job_id, source_column, target_column, target_type, is_key, transform_expr, sort_order)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [job.id, m.source_column, m.target_column, m.target_type || 'VARCHAR', m.is_key || false, m.transform_expr || null, m.sort_order || 0]
-          );
+          placeholders.push(`($1, $${idx}, $${idx + 1}, $${idx + 2}, $${idx + 3}, $${idx + 4}, $${idx + 5})`);
+          params.push(m.source_column, m.target_column, m.target_type || 'VARCHAR', m.is_key || false, m.transform_expr || null, m.sort_order || 0);
+          idx += 6;
         }
+        await client.query(
+          `INSERT INTO sync_job_mappings (sync_job_id, source_column, target_column, target_type, is_key, transform_expr, sort_order)
+           VALUES ${placeholders.join(', ')}`,
+          [job.id, ...params]
+        );
       }
 
       await client.query('COMMIT');
@@ -120,13 +128,6 @@ async function routes(fastify, options) {
     try {
       await client.query('BEGIN');
 
-      const existing = await client.query('SELECT * FROM sync_jobs WHERE id = $1', [id]);
-      if (existing.rows.length === 0) {
-        await client.query('ROLLBACK');
-        return reply.code(404).send({ error: 'Sync job not found' });
-      }
-      const old = existing.rows[0];
-
       const jobResult = await client.query(
         `UPDATE sync_jobs SET
           name = COALESCE($1, name),
@@ -147,15 +148,27 @@ async function routes(fastify, options) {
           sync_mode, incremental_column, incremental_init_value, cron_expression, is_enabled, id,
         ]
       );
+      if (jobResult.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return reply.code(404).send({ error: 'Sync job not found' });
+      }
       const job = jobResult.rows[0];
 
       if (Array.isArray(mappings)) {
         await client.query('DELETE FROM sync_job_mappings WHERE sync_job_id = $1', [id]);
-        for (const m of mappings) {
+        if (mappings.length > 0) {
+          const placeholders = [];
+          const params = [];
+          let idx = 2;
+          for (const m of mappings) {
+            placeholders.push(`($1, $${idx}, $${idx + 1}, $${idx + 2}, $${idx + 3}, $${idx + 4}, $${idx + 5})`);
+            params.push(m.source_column, m.target_column, m.target_type || 'VARCHAR', m.is_key || false, m.transform_expr || null, m.sort_order || 0);
+            idx += 6;
+          }
           await client.query(
             `INSERT INTO sync_job_mappings (sync_job_id, source_column, target_column, target_type, is_key, transform_expr, sort_order)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [id, m.source_column, m.target_column, m.target_type || 'VARCHAR', m.is_key || false, m.transform_expr || null, m.sort_order || 0]
+             VALUES ${placeholders.join(', ')}`,
+            [id, ...params]
           );
         }
       }

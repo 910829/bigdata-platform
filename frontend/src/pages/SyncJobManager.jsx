@@ -30,9 +30,7 @@ function SyncJobManager() {
   const [syncMode, setSyncMode] = useState('full')
 
   useEffect(() => {
-    loadData()
-    loadDataSources()
-    loadSchemas()
+    Promise.all([loadData(), loadDataSources(), loadSchemas()])
   }, [])
 
   const loadData = async () => {
@@ -69,10 +67,17 @@ function SyncJobManager() {
     setEditingItem(null)
     setSyncMode('full')
     setMappings([])
-    form.resetFields()
     form.setFieldsValue({
+      name: '',
+      data_source_id: undefined,
+      source_object: '',
       target_catalog: 'hive',
+      target_schema: undefined,
+      target_table: '',
       sync_mode: 'full',
+      incremental_column: '',
+      incremental_init_value: '',
+      cron_expression: '',
       is_enabled: false,
     })
     setModalVisible(true)
@@ -133,7 +138,7 @@ function SyncJobManager() {
   }
 
   const addMapping = () => {
-    setMappings((prev) => [...prev, { source_column: '', target_column: '', target_type: 'VARCHAR', is_key: false }])
+    setMappings((prev) => [...prev, { _id: Date.now() + Math.random(), source_column: '', target_column: '', target_type: 'VARCHAR', is_key: false }])
   }
 
   const removeMapping = (index) => {
@@ -142,6 +147,7 @@ function SyncJobManager() {
 
   const updateMapping = (index, field, value) => {
     setMappings((prev) => {
+      if (prev[index][field] === value) return prev
       const next = [...prev]
       next[index] = { ...next[index], [field]: value }
       return next
@@ -304,7 +310,7 @@ function SyncJobManager() {
             </div>
             {mappings.length === 0 && <div style={{ color: '#999', fontSize: 12 }}>暂无映射，点击上方按钮添加</div>}
             {mappings.map((m, i) => (
-              <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+              <div key={m._id || i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
                 <Input
                   placeholder="源字段"
                   value={m.source_column}
